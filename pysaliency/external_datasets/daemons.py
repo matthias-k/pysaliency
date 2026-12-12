@@ -5,7 +5,6 @@ import zipfile
 from tempfile import TemporaryDirectory
 
 import numpy as np
-import pandas as pd
 import piexif
 from tqdm import tqdm
 
@@ -264,6 +263,9 @@ def _read_saccade_table(archive_filename, split):
         ]
         if not candidates:
             raise ValueError(f"{archive_filename} does not contain SAC_{split}.csv")
+        # pandas is only needed here and is not a dependency of pysaliency
+        import pandas as pd
+
         with archive.open(candidates[0]) as f:
             return pd.read_csv(f)
 

@@ -31,6 +31,7 @@
   * Enhancement: `BaselineModel` no longer stores `stimuli` and `fixations` after initialization; it keeps only the normalized fixation representation used for predictions.
   * Feature: DAEMONS dataset, as `pysaliency.external_datasets.get_DAEMONS` plus `get_DAEMONS_train`,
     `get_DAEMONS_validation` and `get_DAEMONS_test`.
+  * Bugfix: `import pysaliency` no longer requires pandas, which is not a declared dependency. Only the DAEMONS loader imports it.
 
 
 * 0.2.22:
