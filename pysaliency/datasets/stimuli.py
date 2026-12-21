@@ -139,6 +139,19 @@ class Stimuli(Sequence):
     def __len__(self):
         return len(self.stimuli)
 
+    def _as_index_array(self, index):
+        if isinstance(index, list) and not index:
+            # NumPy would otherwise infer a float dtype for the empty list.
+            return np.empty(0, dtype=np.intp)
+
+        index = np.asarray(index)
+        if index.dtype == bool:
+            if len(index) != len(self.stimuli):
+                raise ValueError(f"Boolean index has to have the same length as the stimuli list but got {len(index)} and {len(self.stimuli)}")
+            index = np.nonzero(index)[0]
+
+        return index
+
     def _get_attribute_for_stimulus_subset(self, index):
         sub_attributes = {}
         for attribute_name, attribute_value in self.attributes.items():
@@ -159,12 +172,7 @@ class Stimuli(Sequence):
 
             return sub_stimuli
         elif isinstance(index, (list, np.ndarray)):
-            index = np.asarray(index)
-            if index.dtype == bool:
-                if not len(index) == len(self.stimuli):
-                    raise ValueError(f"Boolean index has to have the same length as the stimuli list but got {len(index)} and {len(self.stimuli)}")
-                index = np.nonzero(index)[0]
-
+            index = self._as_index_array(index)
             attributes = self._get_attribute_for_stimulus_subset(index)
             sub_stimuli = ObjectStimuli([self.stimulus_objects[i] for i in index], attributes=attributes)
 
@@ -349,12 +357,7 @@ class FileStimuli(Stimuli):
             index = list(range(len(self)))[index]
 
         if isinstance(index, (list, np.ndarray)):
-            index = np.asarray(index)
-            if index.dtype == bool:
-                if not len(index) == len(self.stimuli):
-                    raise ValueError(f"Boolean index has to have the same length as the stimuli list but got {len(index)} and {len(self.stimuli)}")
-                index = np.nonzero(index)[0]
-
+            index = self._as_index_array(index)
             filenames = [self.filenames[i] for i in index]
             shapes = [self.shapes[i] for i in index]
             attributes = self._get_attribute_for_stimulus_subset(index)
