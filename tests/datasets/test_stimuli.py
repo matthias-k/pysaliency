@@ -210,6 +210,21 @@ def file_stimuli_with_attributes(tmpdir):
     return pysaliency.FileStimuli(filenames=filenames, attributes=attributes)
 
 
+@pytest.mark.parametrize('fixture_name', ['stimuli_with_attributes', 'file_stimuli_with_attributes'])
+@pytest.mark.parametrize('index', [pytest.param([], id='index-list'), pytest.param(slice(0), id='slice')])
+def test_empty_stimulus_subset_preserves_attributes(request, fixture_name, index):
+    stimuli = request.getfixturevalue(fixture_name)
+
+    subset = stimuli[index]
+
+    assert len(subset) == 0
+    assert subset.attributes.keys() == stimuli.attributes.keys()
+    assert subset.attributes['dva'] == []
+    assert subset.attributes['some_strings'] == []
+    assert subset.attributes['other_stuff'].dtype == stimuli.attributes['other_stuff'].dtype
+    np.testing.assert_array_equal(subset.attributes['other_stuff'], stimuli.attributes['other_stuff'][:0])
+
+
 def test_file_stimuli_attributes(file_stimuli_with_attributes, tmp_path):
     filename = tmp_path / 'stimuli.hdf5'
     file_stimuli_with_attributes.to_hdf5(str(filename))
