@@ -12,6 +12,7 @@
     `FixationTrains` is now a deprecated subclass of `ScanpathFixations` which adds the old properties and constructor.
     and allows for attributes which are neither scanpath attributes nor scanpath fixation attributes.
   * Feature: `VariableLengthArray` for inuititively handling data like scanpaths where each row can have a different length.
+  * Bugfix: Clip out-of-stimulus coordinates in ragged fixation histories and scanpaths (#76).
     `Fixations.x_Hist`, `Fixations.y_hist`, `Scanpaths.xs` etc are now instances of `VariableLengthArray`.
   * `Fixations.lengths` has been renamed to `Fixations.scanpath_history_length` to make it clear that it is the length of the scanpath history.
     `Fixations.lengths` is now a deprecated alias.
