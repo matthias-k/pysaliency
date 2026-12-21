@@ -3,6 +3,7 @@ from typing import Dict, List, Optional, Union
 import numpy as np
 
 from ..hdf5 import read_hdf5 as _read_hdf5
+from ..utils.variable_length_array import VariableLengthArray
 from .fixations import Fixations, FixationTrains, ScanpathFixations, scanpaths_from_fixations
 from .scanpaths import Scanpaths, concatenate_scanpaths
 from .stimuli import FileStimuli, ObjectStimuli, Stimuli, StimuliStimulus, Stimulus, as_stimulus, check_prediction_shape, get_image_hash
@@ -117,46 +118,51 @@ def remove_out_of_stimulus_fixations(stimuli, fixations):
     return fixations[inds]
 
 
+def _clip_ragged_coordinates(coordinates, maximum):
+    if isinstance(maximum, np.ndarray):
+        maximum = maximum[:, np.newaxis]
+    return VariableLengthArray(
+        np.clip(coordinates._data, a_min=0, a_max=maximum),
+        coordinates.lengths,
+    )
+
+
 def clip_out_of_stimulus_fixations(fixations, stimuli=None, width=None, height=None):
+    """Return a copy with fixation coordinates clipped to their stimulus bounds."""
     if stimuli is None and (width is None or height is None):
         raise ValueError("You have to provide either stimuli or width and height")
+
+    scanpaths = fixations.scanpaths if isinstance(fixations, ScanpathFixations) else None
     if stimuli is not None:
+        n = scanpaths.n if scanpaths is not None else fixations.n
         widths = np.array([s[1] for s in stimuli.sizes])
         heights = np.array([s[0] for s in stimuli.sizes])
-        new_fixations = fixations.copy()
-        x_max = widths[fixations.n] - 0.01
-        y_max = heights[fixations.n] - 0.01
+        x_max = widths[n] - 0.01
+        y_max = heights[n] - 0.01
     else:
         x_max = width - 0.01
         y_max = height - 0.01
 
+    if scanpaths is not None:
+        # Rebuild the flattened fixations and their histories from the clipped paths.
+        clipped_scanpaths = scanpaths.copy()
+        clipped_scanpaths.xs = _clip_ragged_coordinates(scanpaths.xs, x_max)
+        clipped_scanpaths.ys = _clip_ragged_coordinates(scanpaths.ys, y_max)
+        if isinstance(fixations, FixationTrains):
+            # The constructor already handles subject values from the scanpaths.
+            attributes = {
+                name: getattr(fixations, name).copy()
+                for name in fixations.non_auto_attributes
+                if name != 'subject'
+            }
+            return FixationTrains.from_scanpaths(clipped_scanpaths, attributes=attributes)
+        return ScanpathFixations(clipped_scanpaths)
+
     new_fixations = fixations.copy()
-
-    new_fixations.x = np.clip(new_fixations.x, a_min=0, a_max=x_max)
-    new_fixations.y = np.clip(new_fixations.y, a_min=0, a_max=y_max)
-
-    if isinstance(x_max, np.ndarray):
-        x_max = x_max[:, np.newaxis]
-        y_max = y_max[:, np.newaxis]
-
-    new_fixations.x_hist = np.clip(new_fixations.x_hist, a_min=0, a_max=x_max)
-    new_fixations.y_hist = np.clip(new_fixations.y_hist, a_min=0, a_max=y_max)
-
-    if isinstance(fixations, FixationTrains):
-        if stimuli is not None:
-            x_max = widths[fixations.train_ns] - 0.01
-            y_max = heights[fixations.train_ns] - 0.01
-            x_max = x_max[:, np.newaxis]
-            y_max = y_max[:, np.newaxis]
-        else:
-            x_max = width - 0.01
-            y_max = height - 0.01
-
-        x_max = widths[fixations.train_ns] - 0.01
-        y_max = heights[fixations.train_ns] - 0.01
-        new_fixations.train_xs = np.clip(new_fixations.train_xs, a_min=0, a_max=x_max[:, np.newaxis])
-        new_fixations.train_ys = np.clip(new_fixations.train_ys, a_min=0, a_max=y_max[:, np.newaxis])
-
+    new_fixations.x = np.clip(fixations.x, a_min=0, a_max=x_max)
+    new_fixations.y = np.clip(fixations.y, a_min=0, a_max=y_max)
+    new_fixations.x_hist = _clip_ragged_coordinates(fixations.x_hist, x_max)
+    new_fixations.y_hist = _clip_ragged_coordinates(fixations.y_hist, y_max)
     return new_fixations
 
 

@@ -1,9 +1,10 @@
 import numpy as np
 import pytest
 from imageio import imwrite
+from tests.datasets.utils import assert_fixation_trains_equal, assert_fixations_equal, assert_scanpath_fixations_equal
 
 import pysaliency
-from tests.datasets.utils import assert_fixation_trains_equal, assert_fixations_equal, assert_scanpath_fixations_equal
+from pysaliency.datasets import clip_out_of_stimulus_fixations
 
 
 @pytest.fixture
@@ -227,3 +228,66 @@ def test_concatenate_datasets_with_fixation_trains(file_stimuli_with_attributes,
     assert len(concatenated_stimuli) == len(stimuli1) + len(stimuli2)
 
     assert_fixation_trains_equal(concatenated_fixations, expected_fixations)
+
+
+def test_clip_out_of_stimulus_fixations_preserves_ragged_histories():
+    fixations = pysaliency.Fixations(
+        x=[2.125, -6], y=[1.75, 20], t=[2, 4], n=[0, 1],
+        x_hist=np.array([[-2, 10], [3, np.nan]]),
+        y_hist=np.array([[4, -1], [-5, np.nan]]),
+        t_hist=np.array([[0, 1.5], [3, np.nan]]),
+        subject=[2, 4], attributes={'weight': np.array([11, 17])},
+    )
+    original = fixations.copy()
+    stimuli = pysaliency.Stimuli([np.zeros((4, 5)), np.zeros((9, 3))])
+
+    result = clip_out_of_stimulus_fixations(fixations, stimuli=stimuli)
+
+    expected = pysaliency.Fixations(
+        x=[2.125, 0], y=[1.75, 8.99], t=[2, 4], n=[0, 1],
+        x_hist=np.array([[0, 4.99], [2.99, np.nan]]),
+        y_hist=np.array([[3.99, 0], [0, np.nan]]),
+        t_hist=np.array([[0, 1.5], [3, np.nan]]),
+        subject=[2, 4], attributes={'weight': np.array([11, 17])},
+    )
+    assert_fixations_equal(result, expected)
+    assert_fixations_equal(fixations, original)
+
+
+def test_clip_out_of_stimulus_fixations_without_history():
+    fixations = pysaliency.Fixations.FixationsWithoutHistory([-2, 3], [1, 20], [0, 1], [0, 0])
+    result = clip_out_of_stimulus_fixations(fixations, width=5, height=4)
+    expected = pysaliency.Fixations.FixationsWithoutHistory([0, 3], [1, 3.99], [0, 1], [0, 0])
+    assert_fixations_equal(result, expected)
+
+
+@pytest.mark.parametrize('as_trains', [False, True], ids=['scanpaths', 'fixation-trains'])
+@pytest.mark.parametrize('use_stimulus_sizes', [False, True], ids=['fixed-bounds', 'stimulus-sizes'])
+def test_clip_out_of_stimulus_fixations_preserves_scanpaths(as_trains, use_stimulus_sizes):
+    def make_fixations(xs, ys):
+        scanpaths = pysaliency.Scanpaths(
+            xs=xs, ys=ys, n=[0, 1],
+            scanpath_attributes={'subject': [2, 4], 'trial': [11, 17]},
+            fixation_attributes={'ts': [[0, 1.5, 2], [3, 4]], 'durations': [[12, 32, 18], [11, 9]]},
+            attribute_mapping={'durations': 'duration'},
+        )
+        if as_trains:
+            return pysaliency.FixationTrains.from_scanpaths(scanpaths, attributes={'weight': np.arange(5)})
+        return pysaliency.ScanpathFixations(scanpaths)
+
+    raw_xs = [[-2, 10, 2.125], [3, -6]]
+    raw_ys = [[4, -1, 1.75], [-5, 20]]
+    fixations = make_fixations(raw_xs, raw_ys)
+
+    if use_stimulus_sizes:
+        stimuli = pysaliency.Stimuli([np.zeros((4, 5)), np.zeros((9, 3))])
+        result = clip_out_of_stimulus_fixations(fixations, stimuli=stimuli)
+        expected = make_fixations([[0, 4.99, 2.125], [2.99, 0]], [[3.99, 0, 1.75], [0, 8.99]])
+    else:
+        result = clip_out_of_stimulus_fixations(fixations, width=6, height=8)
+        expected = make_fixations([[0, 5.99, 2.125], [3, 0]], [[4, 0, 1.75], [0, 7.99]])
+
+    assert type(result) is type(fixations)
+    compare = assert_fixation_trains_equal if as_trains else assert_scanpath_fixations_equal
+    compare(result, expected)
+    compare(fixations, make_fixations(raw_xs, raw_ys))
